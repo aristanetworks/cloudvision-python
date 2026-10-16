@@ -150,8 +150,10 @@ def create_notification(
 
     upds = None
     if updates is not None:
-        upds = [ntf.Notification.Update(key=encoder.encode(k),
-                                        value=encoder.encode(v)) for k, v in updates]
+        upds = [
+            ntf.Notification.Update(key=encoder.encode(k), value=encoder.encode(v))
+            for k, v in updates
+        ]
     rets = None
     if retracts is not None:
         rets = [encoder.encode(r) for r in retracts]
@@ -165,6 +167,74 @@ def create_notification(
         retracts=rets,
         path_elements=pathElts,
     )
+
+
+class QueryIterator:
+    """Decoded RPC iterator with explicit, idempotent cancellation.
+
+    Use as a context manager or call close() when stopping iteration early.
+    Closing before the first next() also cancels the RPC. Cancellation only
+    affects this query, not its channel.
+    cancel() stops RPCs; close() also finalizes the wrapped iterator. Use
+    cancel() when another thread may be inside next(), then close() once idle.
+    Abandoned iterators also close when garbage-collected.
+    """
+
+    def __init__(self, stream, decode=lambda value: value, on_close=None):
+        self._stream = stream
+        self._iterator = iter(stream)
+        self._decode = decode
+        self._on_close = on_close
+        self._closed = False
+        self._finalized = False
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        if self._closed:
+            raise StopIteration
+        try:
+            return self._decode(next(self._iterator))
+        except BaseException:
+            self.close()
+            raise
+
+    def close(self):
+        """Cancel this query and finalize its wrapped iterator."""
+        try:
+            self.cancel()
+        finally:
+            if not self._finalized:
+                self._finalized = True
+                close = getattr(self._stream, "close", None)
+                if close:
+                    close()
+
+    def cancel(self):
+        """Stop this query without finalizing a suspended generator."""
+        if not self._closed:
+            self._closed = True
+            try:
+                cancel = getattr(self._stream, "cancel", None)
+                if cancel:
+                    cancel()
+            finally:
+                if self._on_close:
+                    self._on_close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        self.close()
+
+    def __del__(self):
+        try:
+            self.close()
+        except Exception:
+            # Finalization is best-effort, including after partial initialization.
+            pass
 
 
 class GRPCClient(object):
@@ -244,7 +314,7 @@ class GRPCClient(object):
                     raise ArgumentError(None, "Cannot supply both token and token value")
                 tokData = ""
                 if token:
-                    with open(token, 'r') as f:
+                    with open(token, "r") as f:
                         tokData = f.read().strip()
                 elif tokenValue:
                     # need the elif to validate that tokenValue is string for typing
@@ -262,28 +332,28 @@ class GRPCClient(object):
                 if certs and certsValue:
                     raise ArgumentError(None, "Cannot supply both certs and certs value")
                 if certs:
-                    with open(certs, 'rb') as cf:
+                    with open(certs, "rb") as cf:
                         certData = cf.read()
                 elif certsValue:
-                    certData = certsValue.encode('utf-8')
+                    certData = certsValue.encode("utf-8")
             keyData = None
             if key or keyValue:
                 if key and keyValue:
                     raise ArgumentError(None, "Cannot supply both key and key value")
                 if key:
-                    with open(key, 'rb') as kf:
+                    with open(key, "rb") as kf:
                         keyData = kf.read()
                 elif keyValue:
-                    keyData = keyValue.encode('utf-8')
+                    keyData = keyValue.encode("utf-8")
             caData = None
             if ca or caValue:
                 if ca and caValue:
                     raise ArgumentError(None, "Cannot supply both ca and ca value")
                 if ca:
-                    with open(ca, 'rb') as cf:
+                    with open(ca, "rb") as cf:
                         caData = cf.read()
                 elif caValue:
-                    caData = caValue.encode('utf-8')
+                    caData = caValue.encode("utf-8")
 
             creds = grpc.ssl_channel_credentials(
                 certificate_chain=certData,
@@ -413,7 +483,7 @@ class GRPCClient(object):
             exact_range=exact_range,
         )
         stream = self.__client.Get(request, metadata=self._get_rpc_metadata(), timeout=timeout)
-        return (self.decode_batch(nb) for nb in stream)
+        return QueryIterator(stream, self.decode_batch)
 
     def subscribe(self, queries, sharding=None, timeout: Optional[float] = None):
         """
@@ -429,7 +499,7 @@ class GRPCClient(object):
             timeout=timeout,
             metadata=self._get_rpc_metadata(),
         )
-        return (self.decode_batch(nb) for nb in stream)
+        return QueryIterator(stream, self.decode_batch)
 
     def _create_subscribe(
         self,
@@ -449,7 +519,7 @@ class GRPCClient(object):
                 key == SUBSCRIPTION_ACTIVE_HEADER for key, _ in initial_metadata
             ):
                 raise _SubscriptionActiveError()
-        except Exception:
+        except BaseException:
             stream.cancel()
             raise
         return stream
@@ -626,7 +696,7 @@ class GRPCClient(object):
                 if self._closed:
                     raise ValueError("Cannot invoke RPC on closed client")
                 self._combined_cancellations.add(cleanup)
-        except Exception:
+        except BaseException:
             cleanup()
             raise
 
@@ -650,7 +720,7 @@ class GRPCClient(object):
 
         stream = combined_stream()
         next(stream)
-        return _CancellableStream(stream, cleanup)
+        return QueryIterator(_CancellableStream(stream, cleanup))
 
     def publish(
         self,
@@ -718,8 +788,9 @@ class GRPCClient(object):
         res = {
             "timestamp": notif.timestamp,
             "deletes": [self.decoder.decode(d) for d in notif.deletes],
-            "updates": {self.decoder.decode(u.key):
-                        self.decoder.decode(u.value) for u in notif.updates},
+            "updates": {
+                self.decoder.decode(u.key): self.decoder.decode(u.value) for u in notif.updates
+            },
             "retracts": [self.decoder.decode(r) for r in notif.retracts],
             "path_elements": [self.decoder.decode(elt) for elt in notif.path_elements],
         }
@@ -767,7 +838,7 @@ class GRPCClient(object):
             count_only=count_only,
         )
         res = self.__search_client.Search(req)
-        return (self.decode_batch(nb) for nb in res)
+        return QueryIterator(res, self.decode_batch)
 
     def set_custom_schema(
         self,
@@ -787,14 +858,12 @@ class GRPCClient(object):
         :return: Empty message
         """
         req = self.create_custom_schema_index_request(
-            d_name, path_elements, schema, delete_after_days, d_type)
+            d_name, path_elements, schema, delete_after_days, d_type
+        )
         return self.__search_client.SetCustomSchema(req)
 
     def create_custom_schema_index_request(
-        self,
-        d_name,
-        path_elements, schema,
-        delete_after_days, d_type
+        self, d_name, path_elements, schema, delete_after_days, d_type
     ) -> rtr.CustomIndexSchema:
         """Create custom index schema request from given imputs.
 
@@ -807,13 +876,12 @@ class GRPCClient(object):
         """
         encoded_path_elements = [self.encoder.encode(x) for x in path_elements]
         req = rtr.CustomIndexSchema(
-            query=rtr.Query
-            (
+            query=rtr.Query(
                 dataset=ntf.Dataset(type=d_type, name=d_name),
                 paths=[rtr.Path(path_elements=encoded_path_elements)],
             ),
             schema=schema,
-            option=rtr.CustomIndexOptions(delete_after_days=delete_after_days)
+            option=rtr.CustomIndexOptions(delete_after_days=delete_after_days),
         )
         return req
 

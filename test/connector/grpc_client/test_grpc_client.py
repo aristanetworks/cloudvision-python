@@ -4,6 +4,8 @@
 
 """Test grpc_client module."""
 
+import gc
+import weakref
 from queue import Empty, Queue
 from threading import Event, Thread
 from uuid import RFC_4122, UUID
@@ -1047,3 +1049,165 @@ def test_combined_shutdown_unblocks_pending_iteration(scripted_operation, shutdo
         finally:
             stream.cancel()
     stream.close()
+
+
+@pytest.mark.parametrize("consume", [False, True])
+@pytest.mark.parametrize("cancel_first", [False, True])
+def test_combined_close_finalizes_generator(scripted_operation, consume, cancel_first):
+    client, subscribe, snapshot, release, _ = scripted_operation
+    query = client.getAndSubscribe([])
+    generator = query._stream._stream
+    if consume:
+        subscribe.deliver(ntf.NotificationBatch())
+        next(query)
+    assert generator.gi_frame is not None
+    if cancel_first:
+        query.cancel()
+        query.cancel()
+        assert generator.gi_frame is not None
+    query.close()
+    query.close()
+    assert generator.gi_frame is None
+    assert subscribe.cancelled and snapshot.cancelled
+    release.assert_called_once_with()
+
+
+@pytest.mark.parametrize('consume', [False, True])
+def test_query_iterator_explicit_close_cancels_without_closing_channel(consume):
+    from cloudvision.Connector.grpc_client import QueryIterator
+    stream = MagicMock()
+    stream.__iter__.return_value = iter([1, 2])
+    with QueryIterator(stream, lambda item: item * 2) as query:
+        if consume:
+            assert next(query) == 2
+    query.cancel()
+    stream.cancel.assert_called_once()
+    with pytest.raises(StopIteration):
+        next(query)
+
+
+def test_query_iterator_decode_failure_cancels():
+    from cloudvision.Connector.grpc_client import QueryIterator
+    stream = MagicMock()
+    stream.__iter__.return_value = iter([1])
+    query = QueryIterator(stream, lambda item: 1 / 0)
+    with pytest.raises(ZeroDivisionError):
+        next(query)
+    stream.cancel.assert_called_once()
+
+
+@pytest.mark.parametrize('consume', [False, True])
+@pytest.mark.parametrize('explicit_close', [False, True])
+def test_query_iterator_collection_closes_once(consume, explicit_close):
+    from cloudvision.Connector.grpc_client import QueryIterator
+
+    stream = MagicMock()
+    stream.__iter__.return_value = iter([1, 2])
+    release = MagicMock()
+    query = QueryIterator(stream, on_close=release)
+    if consume:
+        for batch in query:
+            assert batch == 1
+            break
+    if explicit_close:
+        query.close()
+    reference = weakref.ref(query)
+    del query
+    gc.collect()
+
+    assert reference() is None
+    stream.cancel.assert_called_once_with()
+    release.assert_called_once_with()
+
+
+def test_pool_abandoned_subscription_releases_slot_during_locked_gc():
+    stream = MagicMock()
+    stream.__iter__.side_effect = lambda: iter([1, 2])
+    with patch.object(GRPCClient, '__init__', return_value=None), patch.object(
+        GRPCClient, 'subscribe', return_value=stream,
+    ):
+        pool = PooledGRPCClient('localhost', max_connections=1, max_streams_per_connection=1)
+        query = pool.subscribe([])
+        client = pool._pool[0]
+        for batch in query:
+            assert batch == 1
+            break
+        assert client.active_streams == 1
+        # Force finalization during GC, rather than immediate reference counting.
+        query._cycle = query
+        reference = weakref.ref(query)
+        del query
+        with client._lock:
+            # Fail promptly if the lock cannot be re-entered, avoiding a test hang.
+            assert client._lock.acquire(blocking=False)
+            client._lock.release()
+            gc.collect()
+        assert reference() is None
+        assert client.active_streams == 0
+        stream.cancel.assert_called_once_with()
+        with pool.subscribe([]):
+            assert client.active_streams == 1
+            assert len(pool._pool) == 1
+        assert client.active_streams == 0
+
+
+@pytest.mark.parametrize('method', ['subscribe'])
+def test_pool_closing_before_iteration_releases_reservation(method):
+    from cloudvision.Connector.grpc_client import QueryIterator
+    pool = PooledGRPCClient('localhost')
+    client = MagicMock()
+    underlying = MagicMock()
+    getattr(client, method).return_value = QueryIterator(underlying)
+    with patch.object(pool, '_get_or_create_client', return_value=client):
+        result = getattr(pool, method)([])
+    result.close()
+    result.close()
+    client.release_stream.assert_called_once()
+    underlying.cancel.assert_called_once()
+
+
+@pytest.mark.parametrize('method', ['subscribe'])
+def test_pool_setup_failure_releases_reservation(method):
+    pool = PooledGRPCClient('localhost')
+    client = MagicMock()
+    getattr(client, method).side_effect = RuntimeError('failed opening RPC')
+    with patch.object(pool, '_get_or_create_client', return_value=client):
+        with pytest.raises(RuntimeError):
+            getattr(pool, method)([])
+    client.release_stream.assert_called_once()
+
+
+@pytest.mark.parametrize("consume", [False, True])
+def test_combined_context_exit_cancels_both_rpcs(scripted_operation, consume):
+    client, subscribe, snapshot, release, _ = scripted_operation
+    with client.getAndSubscribe([]) as stream:
+        if consume:
+            subscribe.deliver(ntf.NotificationBatch())
+            next(stream)
+    stream.cancel()
+    assert subscribe.cancelled and snapshot.cancelled
+    release.assert_called_once_with()
+    assert not client._combined_cancellations
+    with pytest.raises(StopIteration):
+        next(stream)
+
+
+def test_combined_decode_failure_cancels_both_rpcs(scripted_operation):
+    client, subscribe, snapshot, release, _ = scripted_operation
+    stream = client.getAndSubscribe([])
+    client.decode_batch = MagicMock(side_effect=ValueError("invalid batch"))
+    subscribe.deliver(ntf.NotificationBatch())
+    with pytest.raises(ValueError, match="invalid batch"):
+        next(stream)
+    assert subscribe.cancelled and snapshot.cancelled
+    release.assert_called_once_with()
+    assert not client._combined_cancellations
+
+
+@patch("cloudvision.Connector.grpc_client.grpcConnectionPool._StreamAwareGRPCClient")
+def test_combined_pool_context_exit_before_iteration_releases_both_slots(MockClient):
+    MockClient.side_effect = StubStreamAwareGRPCClient
+    pool = PooledGRPCClient("localhost", max_streams_per_connection=1, max_connections=2)
+    with pool.getAndSubscribe([]):
+        assert [client.active_streams for client in pool._pool] == [1, 1]
+    assert all(client.active_streams == 0 for client in pool._pool)

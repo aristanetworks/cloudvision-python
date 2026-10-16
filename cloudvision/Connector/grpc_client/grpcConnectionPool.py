@@ -7,17 +7,22 @@ import threading
 from typing import Any, Dict, List, Optional
 from cloudvision.Connector.gen import notification_pb2 as ntf
 from cloudvision.Connector.gen import router_pb2 as rtr
-from cloudvision.Connector.grpc_client.grpcClient import GRPCClient, TIME_TYPE, UPDATE_TYPE, \
-    DATASET_TYPE_DEVICE, _CancellableStream, _once
+from cloudvision.Connector.grpc_client.grpcClient import (
+    GRPCClient, TIME_TYPE, UPDATE_TYPE, DATASET_TYPE_DEVICE,
+    QueryIterator, _CancellableStream, _once,
+)
 
 
 class _StreamAwareGRPCClient(GRPCClient):
     """Extends GRPCClient with stream counting capability."""
+
     def __init__(self, grpcAddr, max_streams, **kwargs):
         super().__init__(grpcAddr=grpcAddr, **kwargs)
         self.active_streams = 0
         self.max_streams = max_streams
-        self._lock = threading.Lock()
+        # GC can finalize an abandoned query while this thread holds the lock,
+        # and its cleanup calls release_stream().
+        self._lock = threading.RLock()
         self._id = id(self)
         logging.debug(f"{self._id} | create new connection")
 
@@ -62,6 +67,7 @@ class PooledGRPCClient:
     max_streams_per_connection: must not exceed the server's HTTP/2 concurrent-stream limit.
     Allow additional capacity for get/publish calls, which do not reserve stream slots.
     """
+
     def __init__(
         self,
         grpcAddr,
@@ -91,7 +97,7 @@ class PooledGRPCClient:
         self.channel_options = channel_options
         self._pool: List[_StreamAwareGRPCClient] = []
         self._lock = threading.Lock()
-        self._rr_index = 0        # round-robin cursor for subscribe
+        self._rr_index = 0  # round-robin cursor for subscribe
         self._unary_rr_index = 0  # round-robin cursor for get/publish
 
     def _print_connection_state(self):
@@ -212,16 +218,13 @@ class PooledGRPCClient:
         sharding, if present must be a protobuf sharding message.
         """
         client = self._get_or_create_client()
-        stream = client.subscribe(queries, sharding)
+        try:
+            stream = client.subscribe(queries, sharding)
+        except BaseException:
+            client.release_stream()
+            raise
 
-        def wrapped_stream():
-            try:
-                for item in stream:
-                    yield item
-            finally:
-                client.release_stream()
-
-        return wrapped_stream()
+        return QueryIterator(stream, on_close=client.release_stream)
 
     def getAndSubscribe(
         self,
@@ -271,7 +274,7 @@ class PooledGRPCClient:
                 get_stub=get_client._router_stub(),
                 release_get_resources=release_get_resources,
             )
-        except Exception:
+        except BaseException:
             try:
                 release_get_resources()
             finally:
@@ -306,7 +309,7 @@ class PooledGRPCClient:
         wrapped = wrapped_stream()
         # Consume only the private readiness sentinel; no underlying stream item is discarded.
         next(wrapped)
-        return _CancellableStream(wrapped, cancel)
+        return QueryIterator(_CancellableStream(wrapped, cancel))
 
     def get(
         self,
@@ -315,7 +318,7 @@ class PooledGRPCClient:
         end: Optional[TIME_TYPE] = None,
         versions=0,
         sharding=None,
-        exact_range=False
+        exact_range=False,
     ):
         """
         Get creates and executes a Get protobuf message, returning a stream of
@@ -333,7 +336,7 @@ class PooledGRPCClient:
             end=end,
             versions=versions,
             sharding=sharding,
-            exact_range=exact_range
+            exact_range=exact_range,
         )
 
     def publish(
@@ -342,7 +345,7 @@ class PooledGRPCClient:
         notifs: List[ntf.Notification],
         dtype: str = DATASET_TYPE_DEVICE,
         sync: bool = True,
-        compare: Optional[UPDATE_TYPE] = None
+        compare: Optional[UPDATE_TYPE] = None,
     ):
         """
         Publish creates and executes a Publish protobuf message.
@@ -351,10 +354,4 @@ class PooledGRPCClient:
         Unary publish request — uses any client, does not reserve a stream.
         """
         client = self._get_any_client()
-        return client.publish(
-            dId=dId,
-            notifs=notifs,
-            dtype=dtype,
-            sync=sync,
-            compare=compare
-        )
+        return client.publish(dId=dId, notifs=notifs, dtype=dtype, sync=sync, compare=compare)
