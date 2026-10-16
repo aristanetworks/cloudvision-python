@@ -27,9 +27,9 @@ python setup.py install
 
 ### Requirements
 
-- CloudVision Resource APIs: Python 3.7+
-- CloudVision Connector: Python 3.7+
-- Examples: Python 3.7+
+- CloudVision Resource APIs: Python 3.12+
+- CloudVision Connector: Python 3.12+
+- Examples: Python 3.12+
 
 ## Resource APIs
 
