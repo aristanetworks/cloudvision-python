@@ -918,11 +918,12 @@ class InputsKey(aristaproto.Message):
        E.g., for a collection of NTP servers keyed by IP address:
        `[\"ntpServers\", \"[ip=10.10.10.10]\", \"vrf\"]`
 
-    For resolver fields with tag queries, bracket notation is supported
-    with the mandatory \"inputs\" keyword:
-    `[\"resolverName\", \"[tags/query=tagQuery]\", \"inputs\", ...]`
-    E.g., for a device resolver with tag query \"device:leaf1\":
+    For key-based resolver paths, `\"inputs\"` after `[tags/query=...]` is
+    optional. Omit or include it; both identify the same field.
+    RPCs that return a key return the with-`\"inputs\"` path.
+    E.g., these two paths identify the same field:
     `[\"devices\", \"[tags/query=device:leaf1]\", \"inputs\", \"hostname\"]`
+    `[\"devices\", \"[tags/query=device:leaf1]\", \"hostname\"]`
 
     Both index-based and key-based formats are supported for collections
     and resolvers.
