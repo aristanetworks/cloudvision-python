@@ -6,7 +6,6 @@ import ssl
 import functools
 import tempfile
 
-import urllib3
 import pytest
 from cloudvision.api.client import AsyncCVClient, UnableToAuthenticateException
 from pathlib import Path
@@ -164,3 +163,34 @@ async def test_user_password_wrong_password(tmp_dir_factory, unused_tcp_port_fac
             AsyncCVClient.from_user_credentials(username=utils.USERNAME,
                                                 password='wrong', host='localhost',
                                                 port=port, cacert=certs.cacert)
+
+
+def test_login_timeout_and_token_validation():
+    from unittest.mock import MagicMock, patch
+    from urllib3.exceptions import MaxRetryError, NewConnectionError, ReadTimeoutError
+
+    with patch("cloudvision.api.client.urllib3.PoolManager") as pool_type:
+        pool = pool_type.return_value.__enter__.return_value
+        pool.request.side_effect = ReadTimeoutError(None, "/login", "slow login")
+        with pytest.raises(UnableToAuthenticateException) as failure:
+            AsyncCVClient.from_user_credentials("user", "password", "host", timeout=0.1)
+        assert isinstance(failure.value.__cause__, ReadTimeoutError)
+        assert pool.request.call_args.kwargs["timeout"].total == 0.1
+        retries = pool.request.call_args.kwargs["retries"]
+        for error in (NewConnectionError(None, "connection failed"),
+                      ReadTimeoutError(None, "/login", "slow login")):
+            with pytest.raises((MaxRetryError, ReadTimeoutError)):
+                retries.increment(method="POST", error=error)
+        redirect = MagicMock(status=307)
+        redirect.get_redirect_location.return_value = "/login"
+        for _ in range(3):
+            retries = retries.increment(method="POST", response=redirect)
+        with pytest.raises(MaxRetryError):
+            retries.increment(method="POST", response=redirect)
+
+        pool.request.side_effect = None
+        pool.request.return_value = MagicMock(status=200)
+        for token in (None, "", "   ", 42):
+            pool.request.return_value.json.return_value = {"sessionId": token}
+            with pytest.raises(UnableToAuthenticateException, match="session token"):
+                AsyncCVClient.from_user_credentials("user", "password", "host")

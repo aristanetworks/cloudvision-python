@@ -131,7 +131,7 @@ class AsyncCVClient:
 
     @classmethod
     def from_user_credentials(cls, username, password, host, port=443,
-                              insecure=False, cacert=None):
+                              insecure=False, cacert=None, timeout=30):
         """
         Use usename and password to authenticate in CloudVision
 
@@ -147,10 +147,17 @@ class AsyncCVClient:
         .. versionchanged:: 1.27.2
             Added `insecure` and `cacert` parameters
 
+        .. versionchanged:: 1.35.1
+            Added `timeout` parameter
+
         :param host: CloudVision hostname
 
         :param insecure:
             skip certificate verification
+
+        :param timeout:
+            timeout in seconds for login. Failed requests are not retried;
+            up to three redirects are followed.
 
         :param cacert:
             path to CA certificate to use for verifying the host's certificate
@@ -168,10 +175,14 @@ class AsyncCVClient:
             with urllib3.PoolManager(ssl_context=context) as pool:
                 resp = pool.request('POST',
                                     f'https://{host}:{port}/cvpservice/login/authenticate.do',
-                                    headers=headers)
+                                    headers=headers, timeout=urllib3.Timeout(total=timeout),
+                                    retries=urllib3.Retry(total=3, connect=0, read=0,
+                                                          status=0, other=0, redirect=3))
                 if resp.status != 200:
                     raise Exception(f"Status code {resp.status}: {resp.read()}")
                 data = resp.json()
+                if not isinstance(data.get('sessionId'), str) or not data['sessionId'].strip():
+                    raise ValueError('Login response did not contain a session token')
         except Exception as e:
             raise UnableToAuthenticateException(
                 f"Unable to authenticate using user and password. Cause: {e}") from e
