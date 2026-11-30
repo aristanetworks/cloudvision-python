@@ -135,6 +135,13 @@ class TimeoutExpiry(ScriptException):
         super().__init__("Timeout for function call has been exceeded")
 
 
+class StudioNotFoundException(CVException):
+    """Exception raised when a Studio does not exist in a workspace."""
+
+    def __init__(self, studioId: str = None, err=None):
+        super().__init__(f"Studio {studioId} not found. Details: {err}")
+
+
 # ----------------------- Studio Template Exceptions -----------------------
 
 

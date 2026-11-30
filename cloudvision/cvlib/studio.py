@@ -28,6 +28,7 @@ from .exceptions import (
     InputUpdateException,
     InvalidContextException,
     InvalidCredentials,
+    StudioNotFoundException,
 )
 from .utils import extractJSONEncodedListArg
 from .workspace import getWorkspaceLastSynced
@@ -181,6 +182,38 @@ class StudioCustomData:
                 f"Context user does not have permission to read from path '{storagePath}'")
         except IndexError:
             raise ValueError("Invalid Key format: {}".format(data.keys()))
+
+
+def getStudio(clientGetter, studioId: str, workspaceId: str):
+    """
+    Gets the Studio definition, including its schema, layout and template.
+    Falls back to mainline state at the workspace's last sync time when the
+    Studio has not been modified in the workspace.
+    Raises StudioNotFoundException if the Studio does not exist or was removed.
+    """
+    # pylint: disable=no-member
+    wid = pb.StringValue(value=workspaceId)
+    sid = pb.StringValue(value=studioId)
+    key = models.StudioKey(studio_id=sid, workspace_id=wid)
+    req = services.StudioRequest(key=key)
+    confReq = services.StudioConfigRequest(key=key)
+    try:
+        studio = GetOneWithWS(
+            clientGetter,
+            services.StudioServiceStub,
+            req,
+            services.StudioConfigServiceStub,
+            confReq,
+        )
+    except RpcError as confExc:
+        if confExc.code() == StatusCode.NOT_FOUND:
+            raise StudioNotFoundException(
+                studioId, f"workspace {workspaceId}") from confExc
+        raise
+    if studio is None:
+        raise StudioNotFoundException(
+            studioId, f"removed in workspace {workspaceId}")
+    return studio
 
 
 def getStudioInputs(clientGetter, studioId: str, workspaceId: str, path: List[str] = []):

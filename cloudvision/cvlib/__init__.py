@@ -17,6 +17,7 @@ from .studio import (
     extractInputElems,
     extractStudioInfoFromArgs,
     getSimpleResolverQueryValue,
+    getStudio,
     getStudioInputs,
     setStudioInput,
     setStudioInputs,
