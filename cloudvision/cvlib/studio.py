@@ -554,7 +554,7 @@ def GetOneWithWS(apiClientGetter, stateStub, stateGetReq, configStub, confGetReq
         wsTs = getWorkspaceLastSynced(apiClientGetter, stateGetReq.key.workspace_id.value)
         # Try again for the mainline state
         stateGetReq.key.workspace_id.value = MAINLINE_WS_ID
-        stateGetReq.time = wsTs
+        stateGetReq.time.CopyFrom(wsTs)
         try:
             result = stateClient.GetOne(stateGetReq, timeout=TIMEOUT_REQUEST)
         except RpcError as mainlineExc:
@@ -580,7 +580,7 @@ def GetOneWithWS(apiClientGetter, stateStub, stateGetReq, configStub, confGetReq
         # Remove is a config field for workspace-aware configuration apis
         # If it is set it means that configuration has been explicitly
         # deleted for this ws
-        if configResp.value.remove:
+        if configResp.value.remove.value:
             # Config has been explicitly removed, return nothing
             return None
 

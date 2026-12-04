@@ -5,7 +5,9 @@
 import pytest
 import time
 from unittest.mock import MagicMock, PropertyMock, patch
+from google.protobuf.wrappers_pb2 import BoolValue
 from grpc import StatusCode, RpcError
+from arista.studio.v1.studio_pb2 import StudioConfig
 from cloudvision.cvlib import GetOneWithWS
 from cloudvision.cvlib.constants import MAINLINE_WS_ID
 
@@ -96,6 +98,24 @@ cases = [
         None,
     ],
     [
+        "Not deleted in WS",
+        "test-WS-ID",
+        [rpcNotFound, mockState],
+        "testMainlineReturnVal",
+        [mockConfig],
+        False,
+        None,
+    ],
+    [
+        "Remove unset in WS",
+        "test-WS-ID",
+        [rpcNotFound, mockState],
+        "testMainlineReturnVal",
+        [mockConfig],
+        None,
+        None,
+    ],
+    [
         "working case, in WS",
         "test-WS-ID",
         [mockState, None],
@@ -126,8 +146,11 @@ def test_get_one(name, ws, stateReturn, stateVal, confReturn, confRm, errCode):
 
     # Create a mock object returning configs
     mockConfigClient.GetOne = MagicMock(side_effect=confReturn)
-    # Set up the return value of the state, if present
-    type(mockConfig.value).remove = PropertyMock(return_value=confRm)
+    # Use a real protobuf config to preserve BoolValue truthiness semantics.
+    config = StudioConfig()
+    if confRm is not None:
+        config.remove.CopyFrom(BoolValue(value=confRm))
+    type(mockConfig).value = PropertyMock(return_value=config)
 
     with patch('cloudvision.cvlib.studio.getWorkspaceLastSynced',
                return_value=time.time()):
