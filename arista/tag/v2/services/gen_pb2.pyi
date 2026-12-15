@@ -477,6 +477,7 @@ class TagStreamRequest(google.protobuf.message.Message):
     DESCRIPTOR: google.protobuf.descriptor.Descriptor
 
     PARTIAL_EQ_FILTER_FIELD_NUMBER: builtins.int
+    FILTER_FIELD_NUMBER: builtins.int
     TIME_FIELD_NUMBER: builtins.int
     @property
     def partial_eq_filter(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[arista.tag.v2.tag_pb2.Tag]:
@@ -485,6 +486,13 @@ class TagStreamRequest(google.protobuf.message.Message):
 
         While transparent to users, this field also allows services to optimize internal
         subscriptions if filter(s) are sufficiently specific.
+        """
+
+    @property
+    def filter(self) -> arista.tag.v2.tag_pb2.TagFilter:
+        """For each Tag in the list, all populated fields are considered ANDed together
+        as a filtering operation. Similarly, the list itself is ORed such that any individual
+        filter that matches a given Tag is streamed to the user.
         """
 
     @property
@@ -508,10 +516,11 @@ class TagStreamRequest(google.protobuf.message.Message):
         self,
         *,
         partial_eq_filter: collections.abc.Iterable[arista.tag.v2.tag_pb2.Tag] | None = ...,
+        filter: arista.tag.v2.tag_pb2.TagFilter | None = ...,
         time: arista.time.time_pb2.TimeBounds | None = ...,
     ) -> None: ...
-    def HasField(self, field_name: typing.Literal["time", b"time"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing.Literal["partial_eq_filter", b"partial_eq_filter", "time", b"time"]) -> None: ...
+    def HasField(self, field_name: typing.Literal["filter", b"filter", "time", b"time"]) -> builtins.bool: ...
+    def ClearField(self, field_name: typing.Literal["filter", b"filter", "partial_eq_filter", b"partial_eq_filter", "time", b"time"]) -> None: ...
 
 global___TagStreamRequest = TagStreamRequest
 
@@ -556,6 +565,7 @@ class TagBatchedStreamRequest(google.protobuf.message.Message):
     DESCRIPTOR: google.protobuf.descriptor.Descriptor
 
     PARTIAL_EQ_FILTER_FIELD_NUMBER: builtins.int
+    FILTER_FIELD_NUMBER: builtins.int
     TIME_FIELD_NUMBER: builtins.int
     MAX_MESSAGES_FIELD_NUMBER: builtins.int
     @property
@@ -565,6 +575,13 @@ class TagBatchedStreamRequest(google.protobuf.message.Message):
 
         While transparent to users, this field also allows services to optimize internal
         subscriptions if filter(s) are sufficiently specific.
+        """
+
+    @property
+    def filter(self) -> arista.tag.v2.tag_pb2.TagFilter:
+        """For each Tag in the list, all populated fields are considered ANDed together
+        as a filtering operation. Similarly, the list itself is ORed such that any individual
+        filter that matches a given Tag is streamed to the user.
         """
 
     @property
@@ -596,11 +613,12 @@ class TagBatchedStreamRequest(google.protobuf.message.Message):
         self,
         *,
         partial_eq_filter: collections.abc.Iterable[arista.tag.v2.tag_pb2.Tag] | None = ...,
+        filter: arista.tag.v2.tag_pb2.TagFilter | None = ...,
         time: arista.time.time_pb2.TimeBounds | None = ...,
         max_messages: google.protobuf.wrappers_pb2.UInt32Value | None = ...,
     ) -> None: ...
-    def HasField(self, field_name: typing.Literal["max_messages", b"max_messages", "time", b"time"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing.Literal["max_messages", b"max_messages", "partial_eq_filter", b"partial_eq_filter", "time", b"time"]) -> None: ...
+    def HasField(self, field_name: typing.Literal["filter", b"filter", "max_messages", b"max_messages", "time", b"time"]) -> builtins.bool: ...
+    def ClearField(self, field_name: typing.Literal["filter", b"filter", "max_messages", b"max_messages", "partial_eq_filter", b"partial_eq_filter", "time", b"time"]) -> None: ...
 
 global___TagBatchedStreamRequest = TagBatchedStreamRequest
 
@@ -754,6 +772,7 @@ class TagAssignmentStreamRequest(google.protobuf.message.Message):
     DESCRIPTOR: google.protobuf.descriptor.Descriptor
 
     PARTIAL_EQ_FILTER_FIELD_NUMBER: builtins.int
+    FILTER_FIELD_NUMBER: builtins.int
     TIME_FIELD_NUMBER: builtins.int
     @property
     def partial_eq_filter(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[arista.tag.v2.tag_pb2.TagAssignment]:
@@ -762,6 +781,13 @@ class TagAssignmentStreamRequest(google.protobuf.message.Message):
 
         While transparent to users, this field also allows services to optimize internal
         subscriptions if filter(s) are sufficiently specific.
+        """
+
+    @property
+    def filter(self) -> arista.tag.v2.tag_pb2.TagAssignmentFilter:
+        """For each TagAssignment in the list, all populated fields are considered ANDed together
+        as a filtering operation. Similarly, the list itself is ORed such that any individual
+        filter that matches a given TagAssignment is streamed to the user.
         """
 
     @property
@@ -785,10 +811,11 @@ class TagAssignmentStreamRequest(google.protobuf.message.Message):
         self,
         *,
         partial_eq_filter: collections.abc.Iterable[arista.tag.v2.tag_pb2.TagAssignment] | None = ...,
+        filter: arista.tag.v2.tag_pb2.TagAssignmentFilter | None = ...,
         time: arista.time.time_pb2.TimeBounds | None = ...,
     ) -> None: ...
-    def HasField(self, field_name: typing.Literal["time", b"time"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing.Literal["partial_eq_filter", b"partial_eq_filter", "time", b"time"]) -> None: ...
+    def HasField(self, field_name: typing.Literal["filter", b"filter", "time", b"time"]) -> builtins.bool: ...
+    def ClearField(self, field_name: typing.Literal["filter", b"filter", "partial_eq_filter", b"partial_eq_filter", "time", b"time"]) -> None: ...
 
 global___TagAssignmentStreamRequest = TagAssignmentStreamRequest
 
@@ -833,6 +860,7 @@ class TagAssignmentBatchedStreamRequest(google.protobuf.message.Message):
     DESCRIPTOR: google.protobuf.descriptor.Descriptor
 
     PARTIAL_EQ_FILTER_FIELD_NUMBER: builtins.int
+    FILTER_FIELD_NUMBER: builtins.int
     TIME_FIELD_NUMBER: builtins.int
     MAX_MESSAGES_FIELD_NUMBER: builtins.int
     @property
@@ -842,6 +870,13 @@ class TagAssignmentBatchedStreamRequest(google.protobuf.message.Message):
 
         While transparent to users, this field also allows services to optimize internal
         subscriptions if filter(s) are sufficiently specific.
+        """
+
+    @property
+    def filter(self) -> arista.tag.v2.tag_pb2.TagAssignmentFilter:
+        """For each TagAssignment in the list, all populated fields are considered ANDed together
+        as a filtering operation. Similarly, the list itself is ORed such that any individual
+        filter that matches a given TagAssignment is streamed to the user.
         """
 
     @property
@@ -873,11 +908,12 @@ class TagAssignmentBatchedStreamRequest(google.protobuf.message.Message):
         self,
         *,
         partial_eq_filter: collections.abc.Iterable[arista.tag.v2.tag_pb2.TagAssignment] | None = ...,
+        filter: arista.tag.v2.tag_pb2.TagAssignmentFilter | None = ...,
         time: arista.time.time_pb2.TimeBounds | None = ...,
         max_messages: google.protobuf.wrappers_pb2.UInt32Value | None = ...,
     ) -> None: ...
-    def HasField(self, field_name: typing.Literal["max_messages", b"max_messages", "time", b"time"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing.Literal["max_messages", b"max_messages", "partial_eq_filter", b"partial_eq_filter", "time", b"time"]) -> None: ...
+    def HasField(self, field_name: typing.Literal["filter", b"filter", "max_messages", b"max_messages", "time", b"time"]) -> builtins.bool: ...
+    def ClearField(self, field_name: typing.Literal["filter", b"filter", "max_messages", b"max_messages", "partial_eq_filter", b"partial_eq_filter", "time", b"time"]) -> None: ...
 
 global___TagAssignmentBatchedStreamRequest = TagAssignmentBatchedStreamRequest
 

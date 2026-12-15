@@ -159,6 +159,34 @@ For E.g., vCenter
 """
 global___CreatorType = CreatorType
 
+class _Namespace:
+    ValueType = typing.NewType("ValueType", builtins.int)
+    V: typing_extensions.TypeAlias = ValueType
+
+class _NamespaceEnumTypeWrapper(google.protobuf.internal.enum_type_wrapper._EnumTypeWrapper[_Namespace.ValueType], builtins.type):
+    DESCRIPTOR: google.protobuf.descriptor.EnumDescriptor
+    NAMESPACE_UNSPECIFIED: _Namespace.ValueType  # 0
+    """NAMESPACE_UNSPECIFIED is the default value."""
+    NAMESPACE_CV: _Namespace.ValueType  # 1
+    """NAMESPACE_CV is used for tags owned by CloudVision."""
+    NAMESPACE_CUSTOM: _Namespace.ValueType  # 2
+    """NAMESPACE_CUSTOM is used for user-owned tags."""
+    NAMESPACE_VMWARE: _Namespace.ValueType  # 3
+    """NAMESPACE_VMWARE is used for tags imported from VMware."""
+
+class Namespace(_Namespace, metaclass=_NamespaceEnumTypeWrapper):
+    """Namespace enumerates the namespaces that can own a tag."""
+
+NAMESPACE_UNSPECIFIED: Namespace.ValueType  # 0
+"""NAMESPACE_UNSPECIFIED is the default value."""
+NAMESPACE_CV: Namespace.ValueType  # 1
+"""NAMESPACE_CV is used for tags owned by CloudVision."""
+NAMESPACE_CUSTOM: Namespace.ValueType  # 2
+"""NAMESPACE_CUSTOM is used for user-owned tags."""
+NAMESPACE_VMWARE: Namespace.ValueType  # 3
+"""NAMESPACE_VMWARE is used for tags imported from VMware."""
+global___Namespace = Namespace
+
 @typing.final
 class TagKey(google.protobuf.message.Message):
     """TagKey uniquely identifies a tag."""
@@ -170,6 +198,7 @@ class TagKey(google.protobuf.message.Message):
     LABEL_FIELD_NUMBER: builtins.int
     VALUE_FIELD_NUMBER: builtins.int
     ELEMENT_SUB_TYPE_FIELD_NUMBER: builtins.int
+    NAMESPACE_FIELD_NUMBER: builtins.int
     element_type: global___ElementType.ValueType
     """element_type is the category of network element to which
     this tag can be assigned.
@@ -177,6 +206,11 @@ class TagKey(google.protobuf.message.Message):
     element_sub_type: global___ElementSubType.ValueType
     """element_sub_type is the sub-category of network element
     to which this tag can be assigned.
+    """
+    namespace: global___Namespace.ValueType
+    """namespace identifies the owner of the tag.
+
+    NOTE: This field is not yet supported and must be NAMESPACE_UNSPECIFIED.
     """
     @property
     def workspace_id(self) -> google.protobuf.wrappers_pb2.StringValue:
@@ -200,9 +234,10 @@ class TagKey(google.protobuf.message.Message):
         label: google.protobuf.wrappers_pb2.StringValue | None = ...,
         value: google.protobuf.wrappers_pb2.StringValue | None = ...,
         element_sub_type: global___ElementSubType.ValueType = ...,
+        namespace: global___Namespace.ValueType = ...,
     ) -> None: ...
     def HasField(self, field_name: typing.Literal["label", b"label", "value", b"value", "workspace_id", b"workspace_id"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing.Literal["element_sub_type", b"element_sub_type", "element_type", b"element_type", "label", b"label", "value", b"value", "workspace_id", b"workspace_id"]) -> None: ...
+    def ClearField(self, field_name: typing.Literal["element_sub_type", b"element_sub_type", "element_type", b"element_type", "label", b"label", "namespace", b"namespace", "value", b"value", "workspace_id", b"workspace_id"]) -> None: ...
 
 global___TagKey = TagKey
 
@@ -240,6 +275,47 @@ class TagConfig(google.protobuf.message.Message):
     def ClearField(self, field_name: typing.Literal["key", b"key", "remove", b"remove"]) -> None: ...
 
 global___TagConfig = TagConfig
+
+@typing.final
+class TagFilter(google.protobuf.message.Message):
+    """TagFilter is a custom filter for tags.
+
+    NOTE: TagFilter is not yet supported and must not be set.
+    """
+
+    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+
+    ALL_NAMESPACES_FIELD_NUMBER: builtins.int
+    all_namespaces: builtins.bool
+    """all_namespaces selects the view returned by GetAll and Subscribe.
+
+    When true, each matching namespace-specific tag is returned, and namespace
+    fields in partial equality filters are applied.
+
+    When false or unset, tags that differ only by namespace are collapsed into
+    one legacy result. For each tag, the highest-precedence namespace wins:
+
+      custom > cv > vmware
+
+    For example, if custom::Role:Spine and cv::Role:Spine both exist:
+
+      true:  both tags are returned with their namespaces
+      false: only the custom tag is returned, with its namespace omitted
+
+    Namespace fields in partial equality filters are ignored in the legacy view.
+
+    Subscribe reports changes to the selected view. In the legacy view, removing
+    the winning tag produces UPDATED when the next namespace becomes visible, or
+    DELETED when no namespace contains that tag.
+    """
+    def __init__(
+        self,
+        *,
+        all_namespaces: builtins.bool = ...,
+    ) -> None: ...
+    def ClearField(self, field_name: typing.Literal["all_namespaces", b"all_namespaces"]) -> None: ...
+
+global___TagFilter = TagFilter
 
 @typing.final
 class Tag(google.protobuf.message.Message):
@@ -293,6 +369,7 @@ class TagAssignmentKey(google.protobuf.message.Message):
     ELEMENT_SUB_TYPE_FIELD_NUMBER: builtins.int
     PRIMARY_ENTITY_ID_FIELD_NUMBER: builtins.int
     SECONDARY_ENTITY_ID_FIELD_NUMBER: builtins.int
+    NAMESPACE_FIELD_NUMBER: builtins.int
     element_type: global___ElementType.ValueType
     """element_type is the element type of a tag. What should
     be set per element type:
@@ -305,6 +382,11 @@ class TagAssignmentKey(google.protobuf.message.Message):
     """
     element_sub_type: global___ElementSubType.ValueType
     """element_sub_type is the element sub-type of a tag."""
+    namespace: global___Namespace.ValueType
+    """namespace identifies the owner of the tag involved in the assignment.
+
+    NOTE: This field is not yet supported and must be NAMESPACE_UNSPECIFIED.
+    """
     @property
     def workspace_id(self) -> google.protobuf.wrappers_pb2.StringValue:
         """workspace_id is the ID of a workspace. The special ID ""
@@ -353,9 +435,10 @@ class TagAssignmentKey(google.protobuf.message.Message):
         element_sub_type: global___ElementSubType.ValueType = ...,
         primary_entity_id: google.protobuf.wrappers_pb2.StringValue | None = ...,
         secondary_entity_id: google.protobuf.wrappers_pb2.StringValue | None = ...,
+        namespace: global___Namespace.ValueType = ...,
     ) -> None: ...
     def HasField(self, field_name: typing.Literal["device_id", b"device_id", "interface_id", b"interface_id", "label", b"label", "primary_entity_id", b"primary_entity_id", "secondary_entity_id", b"secondary_entity_id", "value", b"value", "workspace_id", b"workspace_id"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing.Literal["device_id", b"device_id", "element_sub_type", b"element_sub_type", "element_type", b"element_type", "interface_id", b"interface_id", "label", b"label", "primary_entity_id", b"primary_entity_id", "secondary_entity_id", b"secondary_entity_id", "value", b"value", "workspace_id", b"workspace_id"]) -> None: ...
+    def ClearField(self, field_name: typing.Literal["device_id", b"device_id", "element_sub_type", b"element_sub_type", "element_type", b"element_type", "interface_id", b"interface_id", "label", b"label", "namespace", b"namespace", "primary_entity_id", b"primary_entity_id", "secondary_entity_id", b"secondary_entity_id", "value", b"value", "workspace_id", b"workspace_id"]) -> None: ...
 
 global___TagAssignmentKey = TagAssignmentKey
 
@@ -394,6 +477,46 @@ class TagAssignmentConfig(google.protobuf.message.Message):
     def ClearField(self, field_name: typing.Literal["key", b"key", "remove", b"remove"]) -> None: ...
 
 global___TagAssignmentConfig = TagAssignmentConfig
+
+@typing.final
+class TagAssignmentFilter(google.protobuf.message.Message):
+    """TagAssignmentFilter is a custom filter for tag assignments.
+
+    NOTE: TagAssignmentFilter is not yet supported and must not be set.
+    """
+
+    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+
+    ALL_NAMESPACES_FIELD_NUMBER: builtins.int
+    all_namespaces: builtins.bool
+    """all_namespaces selects the view returned by GetAll and Subscribe.
+
+    When true, each matching namespace-specific assignment is returned, and
+    namespace fields in partial equality filters are applied.
+
+    When false or unset, only assignments belonging to the highest-precedence
+    namespace containing each tag are returned:
+
+      custom > cv > vmware
+
+    For example, if custom::Role:Spine and cv::Role:Spine both exist:
+
+      true:  assignments for both tags are returned with their namespaces
+      false: only assignments for the custom tag are returned, with their
+             namespaces omitted
+
+    Namespace fields in partial equality filters are ignored in the legacy view.
+    Subscribe reports changes to the visible assignment set when the winning
+    namespace changes.
+    """
+    def __init__(
+        self,
+        *,
+        all_namespaces: builtins.bool = ...,
+    ) -> None: ...
+    def ClearField(self, field_name: typing.Literal["all_namespaces", b"all_namespaces"]) -> None: ...
+
+global___TagAssignmentFilter = TagAssignmentFilter
 
 @typing.final
 class TagAssignment(google.protobuf.message.Message):

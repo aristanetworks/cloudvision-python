@@ -11,11 +11,14 @@ __all__ = (
     "ElementType",
     "ElementSubType",
     "CreatorType",
+    "Namespace",
     "TagKey",
     "TagConfig",
+    "TagFilter",
     "Tag",
     "TagAssignmentKey",
     "TagAssignmentConfig",
+    "TagAssignmentFilter",
     "TagAssignment",
     "ElementFilter",
     "ElementSearchFilter",
@@ -209,6 +212,22 @@ class CreatorType(aristaproto.Enum):
     """
 
 
+class Namespace(aristaproto.Enum):
+    """Namespace enumerates the namespaces that can own a tag."""
+
+    UNSPECIFIED = 0
+    """NAMESPACE_UNSPECIFIED is the default value."""
+
+    CV = 1
+    """NAMESPACE_CV is used for tags owned by CloudVision."""
+
+    CUSTOM = 2
+    """NAMESPACE_CUSTOM is used for user-owned tags."""
+
+    VMWARE = 3
+    """NAMESPACE_VMWARE is used for tags imported from VMware."""
+
+
 @dataclass(eq=False, repr=False)
 class TagKey(aristaproto.Message):
     """TagKey uniquely identifies a tag."""
@@ -237,6 +256,13 @@ class TagKey(aristaproto.Message):
     to which this tag can be assigned.
     """
 
+    namespace: "Namespace" = aristaproto.enum_field(6)
+    """
+    namespace identifies the owner of the tag.
+
+    NOTE: This field is not yet supported and must be NAMESPACE_UNSPECIFIED.
+    """
+
 
 @dataclass(eq=False, repr=False)
 class TagConfig(aristaproto.Message):
@@ -257,6 +283,39 @@ class TagConfig(aristaproto.Message):
     remove indicates whether to remove (true) or add (false,
     unset) the tag identified by the key if the encompassing
     workspace merges.
+    """
+
+
+@dataclass(eq=False, repr=False)
+class TagFilter(aristaproto.Message):
+    """
+    TagFilter is a custom filter for tags.
+
+    NOTE: TagFilter is not yet supported and must not be set.
+    """
+
+    all_namespaces: bool = aristaproto.bool_field(1)
+    """
+    all_namespaces selects the view returned by GetAll and Subscribe.
+
+    When true, each matching namespace-specific tag is returned, and namespace
+    fields in partial equality filters are applied.
+
+    When false or unset, tags that differ only by namespace are collapsed into
+    one legacy result. For each tag, the highest-precedence namespace wins:
+
+      custom > cv > vmware
+
+    For example, if custom::Role:Spine and cv::Role:Spine both exist:
+
+      true:  both tags are returned with their namespaces
+      false: only the custom tag is returned, with its namespace omitted
+
+    Namespace fields in partial equality filters are ignored in the legacy view.
+
+    Subscribe reports changes to the selected view. In the legacy view, removing
+    the winning tag produces UPDATED when the next namespace becomes visible, or
+    DELETED when no namespace contains that tag.
     """
 
 
@@ -334,6 +393,13 @@ class TagAssignmentKey(aristaproto.Message):
     with a primary entity.
     """
 
+    namespace: "Namespace" = aristaproto.enum_field(10)
+    """
+    namespace identifies the owner of the tag involved in the assignment.
+
+    NOTE: This field is not yet supported and must be NAMESPACE_UNSPECIFIED.
+    """
+
 
 @dataclass(eq=False, repr=False)
 class TagAssignmentConfig(aristaproto.Message):
@@ -355,6 +421,38 @@ class TagAssignmentConfig(aristaproto.Message):
     remove indicates whether to remove (true) or add (false,
     unset) the assignment identified by the key if the
     encompassing workspace merges.
+    """
+
+
+@dataclass(eq=False, repr=False)
+class TagAssignmentFilter(aristaproto.Message):
+    """
+    TagAssignmentFilter is a custom filter for tag assignments.
+
+    NOTE: TagAssignmentFilter is not yet supported and must not be set.
+    """
+
+    all_namespaces: bool = aristaproto.bool_field(1)
+    """
+    all_namespaces selects the view returned by GetAll and Subscribe.
+
+    When true, each matching namespace-specific assignment is returned, and
+    namespace fields in partial equality filters are applied.
+
+    When false or unset, only assignments belonging to the highest-precedence
+    namespace containing each tag are returned:
+
+      custom > cv > vmware
+
+    For example, if custom::Role:Spine and cv::Role:Spine both exist:
+
+      true:  assignments for both tags are returned with their namespaces
+      false: only assignments for the custom tag are returned, with their
+             namespaces omitted
+
+    Namespace fields in partial equality filters are ignored in the legacy view.
+    Subscribe reports changes to the visible assignment set when the winning
+    namespace changes.
     """
 
 
@@ -773,6 +871,13 @@ class TagStreamRequest(aristaproto.Message):
     subscriptions if filter(s) are sufficiently specific.
     """
 
+    filter: "TagFilter" = aristaproto.message_field(2)
+    """
+    For each Tag in the list, all populated fields are considered ANDed together
+    as a filtering operation. Similarly, the list itself is ORed such that any individual
+    filter that matches a given Tag is streamed to the user.
+    """
+
     time: "__time__.TimeBounds" = aristaproto.message_field(3)
     """
     TimeRange allows limiting response data to within a specified time window.
@@ -821,6 +926,13 @@ class TagBatchedStreamRequest(aristaproto.Message):
 
     While transparent to users, this field also allows services to optimize internal
     subscriptions if filter(s) are sufficiently specific.
+    """
+
+    filter: "TagFilter" = aristaproto.message_field(2)
+    """
+    For each Tag in the list, all populated fields are considered ANDed together
+    as a filtering operation. Similarly, the list itself is ORed such that any individual
+    filter that matches a given Tag is streamed to the user.
     """
 
     time: "__time__.TimeBounds" = aristaproto.message_field(3)
@@ -935,6 +1047,13 @@ class TagAssignmentStreamRequest(aristaproto.Message):
     subscriptions if filter(s) are sufficiently specific.
     """
 
+    filter: "TagAssignmentFilter" = aristaproto.message_field(2)
+    """
+    For each TagAssignment in the list, all populated fields are considered ANDed together
+    as a filtering operation. Similarly, the list itself is ORed such that any individual
+    filter that matches a given TagAssignment is streamed to the user.
+    """
+
     time: "__time__.TimeBounds" = aristaproto.message_field(3)
     """
     TimeRange allows limiting response data to within a specified time window.
@@ -983,6 +1102,13 @@ class TagAssignmentBatchedStreamRequest(aristaproto.Message):
 
     While transparent to users, this field also allows services to optimize internal
     subscriptions if filter(s) are sufficiently specific.
+    """
+
+    filter: "TagAssignmentFilter" = aristaproto.message_field(2)
+    """
+    For each TagAssignment in the list, all populated fields are considered ANDed together
+    as a filtering operation. Similarly, the list itself is ORed such that any individual
+    filter that matches a given TagAssignment is streamed to the user.
     """
 
     time: "__time__.TimeBounds" = aristaproto.message_field(3)
